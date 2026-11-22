@@ -28,19 +28,19 @@ struct AppSetupSheet: View {
                 appRow(
                     badge: "Discord",
                     title: "Settings → Voice & Video → Input Device: 'BlackHole 2ch'",
-                    detail: "Keep Output Device on your Headphones/Speakers. Turn OFF Krisp Noise Suppression & Echo Cancellation if you want full warm sub-bass & 10 kHz studio air."
+                    detail: "Keep Output Device on your normal Speakers/Headphones. If using open Speakers, keep VoiceStudio 'Echo Cancel: ON' and keep Discord Echo Cancellation ON. Only turn Krisp/AEC off when wearing Headphones."
                 )
 
                 appRow(
                     badge: "Zoom",
                     title: "Settings → Audio → Microphone: 'BlackHole 2ch'",
-                    detail: "Enable 'Original Sound for Musicians' (High-Fidelity Music Mode off) for uncompressed studio broadcast tone."
+                    detail: "Keep Speaker on your normal Speakers/Headphones (never BlackHole). Enable 'Original Sound for Musicians' when wearing Headphones."
                 )
 
                 appRow(
                     badge: "Teams",
                     title: "Settings → Devices → Microphone: 'BlackHole 2ch'",
-                    detail: "Set Noise Suppression to 'Low' or 'Off' so your 125 Hz chest warmth and crisp condenser sheen aren't filtered out."
+                    detail: "Keep Speaker on your MacBook Speakers or Headphones (never BlackHole). When on Speakers, keep VoiceStudio 'Echo Cancel: ON', keep 'Hear Myself Live' OFF, and leave Teams Noise Suppression on 'Auto'."
                 )
 
                 appRow(

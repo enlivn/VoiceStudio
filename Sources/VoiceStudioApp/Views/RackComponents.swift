@@ -237,16 +237,19 @@ struct VerticalLEDMeter: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            GeometryReader { geo in
-                let segHeight = max(2.0, (geo.size.height - CGFloat(segmentCount - 1) * 2.0) / CGFloat(segmentCount))
-                VStack(spacing: 2) {
-                    ForEach(0..<segmentCount, id: \.self) { idx in
-                        let normalizedFromTop = Float(idx) / Float(segmentCount - 1)
-                        let lit = isSegmentLit(normalizedFromTop: normalizedFromTop)
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(segmentColor(normalizedFromTop: normalizedFromTop).opacity(lit ? 0.95 : 0.14))
-                            .frame(height: segHeight)
-                    }
+            Canvas { context, size in
+                let spacing: CGFloat = 2.0
+                let segHeight = max(2.0, (size.height - CGFloat(segmentCount - 1) * spacing) / CGFloat(segmentCount))
+                for idx in 0..<segmentCount {
+                    let normalizedFromTop = Float(idx) / Float(segmentCount - 1)
+                    let lit = isSegmentLit(normalizedFromTop: normalizedFromTop)
+                    let y = CGFloat(idx) * (segHeight + spacing)
+                    let rect = CGRect(x: 0, y: y, width: size.width, height: segHeight)
+                    let path = Path(roundedRect: rect, cornerRadius: 1.5)
+                    context.fill(
+                        path,
+                        with: .color(segmentColor(normalizedFromTop: normalizedFromTop).opacity(lit ? 0.95 : 0.14))
+                    )
                 }
             }
             .frame(width: 16)

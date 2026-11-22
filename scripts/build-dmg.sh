@@ -102,7 +102,8 @@ VoiceStudio for macOS — Quick Setup
 4. Connect to Discord, Zoom, Teams, Slack, Meet, OBS, FaceTime & DAWs:
    - Set the app's Microphone / Input Device to: BlackHole 2ch
    - Keep the app's Speaker / Output Device on your normal Headphones or Speakers (never BlackHole 2ch)
-   - Tip: Disable or lower built-in app noise suppression (e.g. Discord Krisp, Zoom Original Sound ON, Teams Low/Off) to preserve full 125 Hz studio warmth and 9.5 kHz condenser air!
+   - On Open Speakers: Keep VoiceStudio "Echo Cancel: ON", keep "Hear Myself Live" OFF, and leave Teams/Discord Echo Cancellation & Noise Suppression on Auto.
+   - On Headphones: You can enable Zoom Original Sound or lower app noise suppression to preserve maximum 125 Hz studio warmth and 9.5 kHz condenser air!
 TXT
 
 echo "==> Creating compressed DMG installer: $DMG_PATH..."

@@ -139,8 +139,8 @@ Because VoiceStudio feeds a standard CoreAudio virtual device (**`BlackHole 2ch`
 
 | Category | Apps | Where to Select `BlackHole 2ch` | Pro Studio Quality Tip 💡 |
 | :--- | :--- | :--- | :--- |
-| 🎮 **Gaming & Voice Chat** | **Discord**, Steam Voice, TeamSpeak, Mumble, Guilded | `User Settings → Voice & Video → Input Device` | In **Discord**, switch Noise Suppression from *Krisp* to **None** (or *Standard*) & disable *Echo Cancellation* if wearing headphones to keep full sub-bass & 10 kHz air! |
-| 💼 **Video Meetings** | **Zoom**, **Microsoft Teams**, **Slack Huddles**, **Google Meet**, Webex | `Settings → Audio / Devices → Microphone` | **Zoom**: Turn ON *Original Sound for Musicians*.<br>**Teams**: Set *Noise Suppression* to `Low` or `Off`.<br>**Meet / Slack**: Disable aggressive browser voice isolation if you want rich radio bass. |
+| 🎮 **Gaming & Voice Chat** | **Discord**, Steam Voice, TeamSpeak, Mumble, Guilded | `User Settings → Voice & Video → Input Device` | **On Speakers**: Keep VoiceStudio **`Echo Cancel: ON`** & Discord Echo Cancellation ON.<br>**On Headphones**: You can turn *Krisp* / *Echo Cancellation* off for maximum raw sub-bass & 10 kHz air! |
+| 💼 **Video Meetings** | **Zoom**, **Microsoft Teams**, **Slack Huddles**, **Google Meet**, Webex | `Settings → Audio / Devices → Microphone` | **On Speakers**: Keep VoiceStudio **`Echo Cancel: ON`**, keep **`Hear Myself Live` OFF**, and leave **Teams** *Noise Suppression* on `Auto` so callers never hear themselves back.<br>**On Headphones**: Turn ON Zoom *Original Sound* or set Teams *Noise Suppression* to `Low`/`Off`. |
 | 📱 **Calls & Social** | **FaceTime**, WhatsApp, Telegram, Signal, Messenger | `macOS Control Center / Video Menu → Microphone` or App Audio Settings | Also set macOS `Menu Bar → Mic Mode` to **Standard** (instead of *Voice Isolation*) so macOS doesn't strip your studio EQ! |
 | 📺 **Live Streaming** | **OBS Studio**, Streamlabs, Twitch Studio, Restream, Ecamm Live | `Settings → Audio → Mic/Auxiliary Audio` | Receives your finished broadcast-leveled, `-0.7 dBFS` brickwall-limited studio voice with zero extra OBS filter chains needed. |
 | 🎚️ **Podcasting & DAWs** | **Riverside.fm**, **Descript**, Zencastr, QuickTime, Logic Pro, GarageBand, Audacity | `Audio Input / Recording Device → BlackHole 2ch` | Record polished voiceovers, demos, Loom videos, and podcasts live to track with zero post-processing! |
@@ -154,8 +154,12 @@ Because VoiceStudio feeds a standard CoreAudio virtual device (**`BlackHole 2ch`
 ║                        VOICESTUDIO 48 kHz REAL-TIME DSP ENGINE                               ║
 ╠══════════════════════════════════════════════════════════════════════════════════════════════╣
 ║                                                                                              ║
-║  [🎤 Input AUHAL] ──▶ [🔒 Lock-Free SPSC Ring] ──▶ [🔥 Sub-Harmonic Octave + Tube Drive]     ║
-║     (256 frames)          (Drift-Bounded)               (55–112 Hz Chest Body)               ║
+║  [🎤 Input Mic + 🛡️ Hardware AUVoiceIO Echo Cancel] ──▶ [🔒 Lock-Free SPSC Ring]            ║
+║     (Subtracts Speaker Audio BEFORE Pitch Shift!)           (Drift-Bounded)                  ║
+║          │                                                        │                          ║
+║          └────────────────────────────────────────────────────────▼                          ║
+║                                                 [🔥 Sub-Harmonic Octave + Tube Drive]        ║
+║                                                    (55–112 Hz Chest Body)                    ║
 ║                                                                   │                          ║
 ║  ┌────────────────────────────────────────────────────────────────┘                          ║
 ║  ▼                                                                                           ║

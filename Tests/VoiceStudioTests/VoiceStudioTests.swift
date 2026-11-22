@@ -1,4 +1,5 @@
 import XCTest
+import CoreAudio
 @testable import VoiceStudioCore
 
 final class VoiceStudioTests: XCTestCase {
@@ -81,5 +82,62 @@ final class VoiceStudioTests: XCTestCase {
             XCTAssertFalse(mic.isBlackHole, "BlackHole must never appear as mic input to avoid feedback loop")
             XCTAssertFalse(mic.isAppLoopbackVirtualDevice, "Virtual conference/stream loopback devices must be excluded from raw mic inputs")
         }
+    }
+
+    func testOpenSpeakerVsHeadphoneEchoGuardClassification() {
+        let builtInSpeakers = AudioDeviceInfo(
+            id: 1,
+            uid: "BuiltInSpeakerDevice",
+            name: "MacBook Pro Speakers",
+            manufacturer: "Apple Inc.",
+            inputChannels: 0,
+            outputChannels: 2,
+            sampleRate: 48000,
+            isVirtual: false,
+            transportType: kAudioDeviceTransportTypeBuiltIn
+        )
+        XCTAssertTrue(builtInSpeakers.isOpenSpeaker)
+        XCTAssertFalse(builtInSpeakers.isLikelyHeadphones)
+
+        let hdmiMonitor = AudioDeviceInfo(
+            id: 2,
+            uid: "HDMI-LG",
+            name: "LG ULTRAGEAR",
+            manufacturer: "GSM",
+            inputChannels: 0,
+            outputChannels: 2,
+            sampleRate: 48000,
+            isVirtual: false,
+            transportType: kAudioDeviceTransportTypeHDMI
+        )
+        XCTAssertTrue(hdmiMonitor.isOpenSpeaker)
+
+        let airPods = AudioDeviceInfo(
+            id: 3,
+            uid: "Bluetooth-AirPods",
+            name: "Saad’s AirPods Pro",
+            manufacturer: "Apple Inc.",
+            inputChannels: 1,
+            outputChannels: 2,
+            sampleRate: 48000,
+            isVirtual: false,
+            transportType: kAudioDeviceTransportTypeBluetooth
+        )
+        XCTAssertFalse(airPods.isOpenSpeaker)
+        XCTAssertTrue(airPods.isLikelyHeadphones)
+
+        let wiredHeadphones = AudioDeviceInfo(
+            id: 4,
+            uid: "BuiltInHeadphoneOutputDevice",
+            name: "External Headphones",
+            manufacturer: "Apple Inc.",
+            inputChannels: 0,
+            outputChannels: 2,
+            sampleRate: 48000,
+            isVirtual: false,
+            transportType: kAudioDeviceTransportTypeBuiltIn
+        )
+        XCTAssertFalse(wiredHeadphones.isOpenSpeaker)
+        XCTAssertTrue(wiredHeadphones.isLikelyHeadphones)
     }
 }

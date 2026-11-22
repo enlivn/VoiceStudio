@@ -72,6 +72,24 @@ struct MainStudioView: View {
 
             Spacer()
 
+            // Pre-DSP Hardware Echo Cancellation toggle
+            Button {
+                vm.echoCancellationEnabled.toggle()
+            } label: {
+                Label(
+                    vm.echoCancellationEnabled ? "Echo Cancel: ON" : "Echo Cancel: OFF",
+                    systemImage: vm.echoCancellationEnabled ? "person.wave.2.fill" : "speaker.wave.3.fill"
+                )
+                .font(.system(size: 11.5, weight: .semibold))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(vm.echoCancellationEnabled ? StudioTheme.accentEmerald.opacity(0.18) : Color.white.opacity(0.08))
+                .foregroundStyle(vm.echoCancellationEnabled ? StudioTheme.accentEmerald : .white.opacity(0.75))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .help("Removes Teams/Zoom/Discord speaker audio from your mic BEFORE pitch-shifting so callers never hear themselves back.")
+
             // Mute button
             Button {
                 vm.isMuted.toggle()
@@ -178,7 +196,7 @@ struct MainStudioView: View {
 
                 devicePickerBox(
                     icon: "speaker.wave.2.fill",
-                    label: "MONITOR / VOICE CHECK SPEAKER",
+                    label: "YOUR SPEAKER / HEADPHONES (ECHO REF)",
                     selection: Binding(
                         get: { vm.selectedMonitorID },
                         set: { vm.userChangedMonitorDevice($0) }

@@ -31,9 +31,17 @@ struct MenuBarPopoverView: View {
                 .tint(vm.isMuted ? .red : nil)
 
                 Button {
+                    vm.echoCancellationEnabled.toggle()
+                } label: {
+                    Label(vm.echoCancellationEnabled ? "AEC On" : "AEC Off", systemImage: "person.wave.2.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .tint(vm.echoCancellationEnabled ? .green : nil)
+
+                Button {
                     vm.isBypassed.toggle()
                 } label: {
-                    Label(vm.isBypassed ? "Bypassed" : "FX On", systemImage: "waveform")
+                    Label(vm.isBypassed ? "Bypass" : "FX On", systemImage: "waveform")
                         .frame(maxWidth: .infinity)
                 }
             }

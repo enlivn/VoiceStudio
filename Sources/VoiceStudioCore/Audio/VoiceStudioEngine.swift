@@ -68,9 +68,11 @@ public final class VoiceStudioEngine: @unchecked Sendable {
     fileprivate var renderPCMBuffer: AVAudioPCMBuffer?
 
     public private(set) var isRunning: Bool = false
+    public private(set) var isEchoCancellationActive: Bool = false
     public private(set) var activeInputDeviceID: AudioDeviceID?
     public private(set) var activeOutputDeviceID: AudioDeviceID?
     public private(set) var activeMonitorDeviceID: AudioDeviceID?
+    public private(set) var activeEchoReferenceDeviceID: AudioDeviceID?
     public private(set) var currentProfile: VoiceProfile = .studioCrispAndDeep
 
     public init() {
@@ -309,7 +311,8 @@ public final class VoiceStudioEngine: @unchecked Sendable {
         inputDeviceID: AudioDeviceID,
         outputDeviceID: AudioDeviceID,
         monitorDeviceID: AudioDeviceID?,
-        enableLiveMonitor: Bool
+        enableLiveMonitor: Bool,
+        enableEchoCancellation: Bool = true
     ) throws {
         stop()
 
@@ -322,12 +325,22 @@ public final class VoiceStudioEngine: @unchecked Sendable {
             try dspEngine?.start()
         }
 
-        try startInputAUHAL(deviceID: inputDeviceID)
+        let echoRefID = resolveEchoReferenceDeviceID(
+            preferredSpeakerID: monitorDeviceID,
+            virtualMicOutputID: outputDeviceID
+        )
+
+        try startInputCaptureUnit(
+            inputDeviceID: inputDeviceID,
+            echoReferenceOutputID: echoRefID,
+            enableEchoCancellation: enableEchoCancellation
+        )
         try startPrimaryOutputAUHAL(deviceID: outputDeviceID)
 
         self.activeInputDeviceID = inputDeviceID
         self.activeOutputDeviceID = outputDeviceID
         self.activeMonitorDeviceID = monitorDeviceID
+        self.activeEchoReferenceDeviceID = isEchoCancellationActive ? echoRefID : nil
         rtStatePtr.pointee.monitorEnabled = enableLiveMonitor
 
         if let monID = monitorDeviceID, (enableLiveMonitor || rtStatePtr.pointee.isPlayingCheckLoop) {
@@ -341,7 +354,48 @@ public final class VoiceStudioEngine: @unchecked Sendable {
         stopAUHAL(&inputAUHAL)
         stopAUHAL(&primaryOutputAUHAL)
         stopAUHAL(&monitorOutputAUHAL)
+        isEchoCancellationActive = false
+        activeEchoReferenceDeviceID = nil
         isRunning = false
+    }
+
+    public func setEchoCancellation(enabled: Bool, referenceOutputDeviceID: AudioDeviceID?) {
+        guard isRunning, let inID = activeInputDeviceID, let outID = activeOutputDeviceID else { return }
+        let echoRefID = resolveEchoReferenceDeviceID(
+            preferredSpeakerID: referenceOutputDeviceID ?? activeMonitorDeviceID,
+            virtualMicOutputID: outID
+        )
+        if enabled == isEchoCancellationActive && (!enabled || echoRefID == activeEchoReferenceDeviceID) {
+            return
+        }
+        stopAUHAL(&inputAUHAL)
+        micRingBuffer.reset()
+        do {
+            try startInputCaptureUnit(
+                inputDeviceID: inID,
+                echoReferenceOutputID: echoRefID,
+                enableEchoCancellation: enabled
+            )
+            self.activeEchoReferenceDeviceID = isEchoCancellationActive ? echoRefID : nil
+        } catch {
+            self.isEchoCancellationActive = false
+            self.activeEchoReferenceDeviceID = nil
+        }
+    }
+
+    private func resolveEchoReferenceDeviceID(
+        preferredSpeakerID: AudioDeviceID?,
+        virtualMicOutputID: AudioDeviceID
+    ) -> AudioDeviceID? {
+        if let pref = preferredSpeakerID, pref != 0, pref != virtualMicOutputID {
+            return pref
+        }
+        if let sysOut = CoreAudioDeviceManager.shared.systemDefaultOutputDeviceID(),
+           sysOut != 0,
+           sysOut != virtualMicOutputID {
+            return sysOut
+        }
+        return nil
     }
 
     public func setLiveMonitor(enabled: Bool, monitorDeviceID: AudioDeviceID?) {
@@ -474,7 +528,146 @@ public final class VoiceStudioEngine: @unchecked Sendable {
         return output
     }
 
-    // MARK: - CoreAudio AUHAL Implementation
+    // MARK: - CoreAudio Pre-DSP Hardware AEC (AUVoiceIO) & Raw AUHAL Implementation
+
+    private func startInputCaptureUnit(
+        inputDeviceID: AudioDeviceID,
+        echoReferenceOutputID: AudioDeviceID?,
+        enableEchoCancellation: Bool
+    ) throws {
+        if enableEchoCancellation,
+           let refOutID = echoReferenceOutputID,
+           startVoiceProcessingInputUnit(inputDeviceID: inputDeviceID, referenceOutputID: refOutID) {
+            self.isEchoCancellationActive = true
+            return
+        }
+        self.isEchoCancellationActive = false
+        try startInputAUHAL(deviceID: inputDeviceID)
+    }
+
+    /// Starts Apple's hardware-synchronized `kAudioUnitSubType_VoiceProcessingIO` (`AUVoiceIO`)
+    /// BEFORE VoiceStudio's pitch shifter & exciter. Cancels speaker audio (Teams, Zoom, Discord,
+    /// browsers) in the linear domain at `coreaudiod` level so pitch-shifted speaker bleed never
+    /// breaks remote callers' echo cancellation.
+    private func startVoiceProcessingInputUnit(
+        inputDeviceID: AudioDeviceID,
+        referenceOutputID: AudioDeviceID
+    ) -> Bool {
+        var desc = AudioComponentDescription(
+            componentType: kAudioUnitType_Output,
+            componentSubType: kAudioUnitSubType_VoiceProcessingIO,
+            componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0,
+            componentFlagsMask: 0
+        )
+        guard let comp = AudioComponentFindNext(nil, &desc) else { return false }
+
+        var unit: AudioUnit?
+        guard AudioComponentInstanceNew(comp, &unit) == noErr, let au = unit else { return false }
+
+        var one: UInt32 = 1
+        guard AudioUnitSetProperty(au, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &one, 4) == noErr,
+              AudioUnitSetProperty(au, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &one, 4) == noErr else {
+            AudioComponentInstanceDispose(au)
+            return false
+        }
+
+        var inDev = inputDeviceID
+        var outDev = referenceOutputID
+        guard AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 1, &inDev, 4) == noErr,
+              AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &outDev, 4) == noErr else {
+            AudioComponentInstanceDispose(au)
+            return false
+        }
+
+        // Disable VPIO's automatic gain control so VoiceStudio's broadcast compressor & trim stay consistent
+        var disableAGC: UInt32 = 0
+        AudioUnitSetProperty(au, kAUVoiceIOProperty_VoiceProcessingEnableAGC, kAudioUnitScope_Global, 0, &disableAGC, 4)
+
+        if #available(macOS 14.0, *) {
+            var duckConfig = AUVoiceIOOtherAudioDuckingConfiguration(
+                mEnableAdvancedDucking: false,
+                mDuckingLevel: .min
+            )
+            AudioUnitSetProperty(
+                au,
+                kAUVoiceIOProperty_OtherAudioDuckingConfiguration,
+                kAudioUnitScope_Global,
+                0,
+                &duckConfig,
+                UInt32(MemoryLayout<AUVoiceIOOtherAudioDuckingConfiguration>.size)
+            )
+        }
+
+        var mono48kFormat = AudioStreamBasicDescription(
+            mSampleRate: Self.sampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved,
+            mBytesPerPacket: 4,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: 4,
+            mChannelsPerFrame: 1,
+            mBitsPerChannel: 32,
+            mReserved: 0
+        )
+        let fmtSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        guard AudioUnitSetProperty(au, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &mono48kFormat, fmtSize) == noErr,
+              AudioUnitSetProperty(au, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &mono48kFormat, fmtSize) == noErr else {
+            AudioComponentInstanceDispose(au)
+            return false
+        }
+
+        var actualOutFmt = AudioStreamBasicDescription()
+        var actualSize = fmtSize
+        if AudioUnitGetProperty(au, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &actualOutFmt, &actualSize) == noErr,
+           actualOutFmt.mSampleRate > 8000 {
+            self.inputHardwareSampleRate = actualOutFmt.mSampleRate
+        } else {
+            self.inputHardwareSampleRate = Self.sampleRate
+        }
+        self.resamplePhase = 0.0
+        self.prevInputSample = 0.0
+
+        var inputCB = AURenderCallbackStruct(
+            inputProc: inputAUHALCallback,
+            inputProcRefCon: Unmanaged.passUnretained(self).toOpaque()
+        )
+        AudioUnitSetProperty(
+            au,
+            kAudioOutputUnitProperty_SetInputCallback,
+            kAudioUnitScope_Global,
+            0,
+            &inputCB,
+            UInt32(MemoryLayout<AURenderCallbackStruct>.size)
+        )
+
+        var silentRefCB = AURenderCallbackStruct(
+            inputProc: vpioSilentReferenceRenderCallback,
+            inputProcRefCon: Unmanaged.passUnretained(self).toOpaque()
+        )
+        AudioUnitSetProperty(
+            au,
+            kAudioUnitProperty_SetRenderCallback,
+            kAudioUnitScope_Input,
+            0,
+            &silentRefCB,
+            UInt32(MemoryLayout<AURenderCallbackStruct>.size)
+        )
+
+        guard AudioUnitInitialize(au) == noErr else {
+            AudioComponentInstanceDispose(au)
+            return false
+        }
+
+        guard AudioOutputUnitStart(au) == noErr else {
+            AudioUnitUninitialize(au)
+            AudioComponentInstanceDispose(au)
+            return false
+        }
+
+        self.inputAUHAL = au
+        return true
+    }
 
     private func startInputAUHAL(deviceID: AudioDeviceID) throws {
         var desc = AudioComponentDescription(
@@ -958,4 +1151,24 @@ private func monitorOutputAUHALCallback(
         inNumberFrames: inNumberFrames,
         ioData: ioData
     )
+}
+
+private func vpioSilentReferenceRenderCallback(
+    inRefCon: UnsafeMutableRawPointer,
+    ioActionFlags: UnsafeMutablePointer<AudioUnitRenderActionFlags>,
+    inTimeStamp: UnsafePointer<AudioTimeStamp>,
+    inBusNumber: UInt32,
+    inNumberFrames: UInt32,
+    ioData: UnsafeMutablePointer<AudioBufferList>?
+) -> OSStatus {
+    ioActionFlags.pointee.insert(.unitRenderAction_OutputIsSilence)
+    if let ioData {
+        let abl = UnsafeMutableAudioBufferListPointer(ioData)
+        for idx in 0..<abl.count {
+            if let ptr = abl[idx].mData {
+                memset(ptr, 0, Int(abl[idx].mDataByteSize))
+            }
+        }
+    }
+    return noErr
 }

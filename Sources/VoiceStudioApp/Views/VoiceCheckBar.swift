@@ -87,10 +87,10 @@ struct VoiceCheckBar: View {
                     .stroke(vm.isPlayingCheckLoop ? StudioTheme.accentCyan.opacity(0.5) : StudioTheme.border, lineWidth: 1)
             )
 
-            // RIGHT: Live Headphone Monitor ("Hear Myself")
+            // RIGHT: Live Headphone Monitor ("Hear Myself") with Open-Speaker Self-Echo Guard
             HStack(spacing: 10) {
                 Button {
-                    vm.liveMonitorEnabled.toggle()
+                    vm.requestToggleLiveMonitor()
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: vm.liveMonitorEnabled ? "headphones.circle.fill" : "headphones")
@@ -98,9 +98,9 @@ struct VoiceCheckBar: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Hear Myself Live")
                                 .font(.system(size: 11.5, weight: .semibold))
-                            Text(vm.liveMonitorEnabled ? "On (Use Headphones)" : "Off")
+                            Text(liveMonitorSubtitle)
                                 .font(.system(size: 9.5))
-                                .opacity(0.75)
+                                .opacity(0.78)
                         }
                     }
                     .padding(.horizontal, 10)
@@ -110,6 +110,38 @@ struct VoiceCheckBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .popover(isPresented: $vm.showSpeakerMonitorWarning) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(StudioTheme.accentAmber)
+                            Text("Open Speakers Detected (\(vm.selectedMonitorName))")
+                                .font(.system(size: 13, weight: .bold))
+                        }
+
+                        Text("Playing live mic monitoring out of open speakers causes a ~35 ms delayed slapback echo so you hear yourself back repeatedly—and feeds back into Teams/Discord calls.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        HStack(spacing: 8) {
+                            Button("Record 5s Voice Check (Zero Echo)") {
+                                vm.showSpeakerMonitorWarning = false
+                                vm.toggleVoiceCheckRecording()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+
+                            Button("Preview 5s Live (Auto-Off)") {
+                                vm.previewLiveMonitorOnSpeakerFor5Seconds()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(14)
+                    .frame(width: 360)
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Monitor Vol \(Int(vm.monitorVolume * 100))%")
@@ -129,6 +161,16 @@ struct VoiceCheckBar: View {
                     .stroke(StudioTheme.border, lineWidth: 1)
             )
         }
+    }
+
+    private var liveMonitorSubtitle: String {
+        if vm.liveMonitorEnabled {
+            if vm.liveMonitorAutoOffRemaining > 0 {
+                return "Auto-off in \(vm.liveMonitorAutoOffRemaining)s"
+            }
+            return "On (Headphones)"
+        }
+        return vm.selectedMonitorIsOpenSpeaker ? "Off (Headphones Only)" : "Off"
     }
 
     private var voiceCheckSubtitle: String {

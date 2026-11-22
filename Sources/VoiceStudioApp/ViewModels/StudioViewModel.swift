@@ -35,14 +35,34 @@ public final class StudioViewModel: ObservableObject {
     @Published public var isBypassed: Bool = false {
         didSet { engine.isBypassed = isBypassed }
     }
+    @Published public var echoCancellationEnabled: Bool = true {
+        didSet {
+            if !isPreviewInstance {
+                UserDefaults.standard.set(echoCancellationEnabled, forKey: echoCancellationKey)
+            }
+            engine.setEchoCancellation(
+                enabled: echoCancellationEnabled,
+                referenceOutputDeviceID: selectedMonitorID != 0 ? selectedMonitorID : nil
+            )
+            isEchoCancellationActive = engine.isEchoCancellationActive
+            updateRunningStatusMessage()
+        }
+    }
+    @Published public var isEchoCancellationActive: Bool = true
+
     @Published public var liveMonitorEnabled: Bool = false {
         didSet {
+            if !liveMonitorEnabled {
+                cancelLiveMonitorAutoOff()
+            }
             engine.setLiveMonitor(enabled: liveMonitorEnabled, monitorDeviceID: selectedMonitorID)
         }
     }
     @Published public var monitorVolume: Float = 0.85 {
         didSet { engine.monitorVolume = monitorVolume }
     }
+    @Published public var showSpeakerMonitorWarning: Bool = false
+    @Published public var liveMonitorAutoOffRemaining: Int = 0
 
     // Voice Check (5s Record & Live-Loop Tweak)
     @Published public var isRecordingCheck: Bool = false
@@ -72,12 +92,14 @@ public final class StudioViewModel: ObservableObject {
     private let engine = VoiceStudioEngine()
     private let deviceManager = CoreAudioDeviceManager.shared
     private var meterTimer: Timer?
+    private var liveMonitorAutoOffTimer: Timer?
 
     private let profileStorageKey = "VoiceStudio.ActiveProfile.v1"
     private let customPresetsKey = "VoiceStudio.CustomPresets.v1"
     private let inputUIDKey = "VoiceStudio.SelectedInputUID.v1"
     private let outputUIDKey = "VoiceStudio.SelectedOutputUID.v1"
     private let monitorUIDKey = "VoiceStudio.SelectedMonitorUID.v1"
+    private let echoCancellationKey = "VoiceStudio.EchoCancellation.v1"
 
     private var isPreviewInstance: Bool = false
 
@@ -100,12 +122,18 @@ public final class StudioViewModel: ObservableObject {
             selectedMonitorID = 301
             isEngineRunning = true
             micPermissionGranted = true
-            statusMessage = "ON AIR • Routing to BlackHole 2ch (Discord • Zoom • Teams • OBS)"
+            echoCancellationEnabled = true
+            isEchoCancellationActive = true
+            statusMessage = "ON AIR • Echo Cancel Active • Routing to BlackHole 2ch"
             profile = .studioCrispAndDeep
             meters.inputMeterDb = -13.5
             meters.gainReductionDb = 4.2
             meters.outputMeterDb = -6.8
             return
+        }
+
+        if UserDefaults.standard.object(forKey: echoCancellationKey) != nil {
+            echoCancellationEnabled = UserDefaults.standard.bool(forKey: echoCancellationKey)
         }
 
         loadSavedPresetsAndProfile()
@@ -114,6 +142,22 @@ public final class StudioViewModel: ObservableObject {
         deviceManager.onDevicesChanged = { [weak self] in
             Task { @MainActor in
                 self?.refreshDevices(preserveSelections: true)
+            }
+        }
+
+        deviceManager.onDefaultOutputChanged = { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.refreshDevices(preserveSelections: true)
+                if let sysOutID = self.deviceManager.systemDefaultOutputDeviceID(),
+                   self.monitorDevices.contains(where: { $0.id == sysOutID }) {
+                    self.selectedMonitorID = sysOutID
+                    if self.isEngineRunning && self.echoCancellationEnabled {
+                        self.engine.setEchoCancellation(enabled: true, referenceOutputDeviceID: sysOutID)
+                        self.isEchoCancellationActive = self.engine.isEchoCancellationActive
+                        self.updateRunningStatusMessage()
+                    }
+                }
             }
         }
 
@@ -136,6 +180,18 @@ public final class StudioViewModel: ObservableObject {
 
     public var selectedInputName: String {
         inputDevices.first(where: { $0.id == selectedInputID })?.name ?? "None"
+    }
+
+    public var selectedMonitorDevice: AudioDeviceInfo? {
+        monitorDevices.first(where: { $0.id == selectedMonitorID })
+    }
+
+    public var selectedMonitorName: String {
+        selectedMonitorDevice?.name ?? "Speakers"
+    }
+
+    public var selectedMonitorIsOpenSpeaker: Bool {
+        selectedMonitorDevice?.isOpenSpeaker ?? true
     }
 
     // MARK: - Permissions & Lifecycle
@@ -239,7 +295,53 @@ public final class StudioViewModel: ObservableObject {
         if let uid = monitorDevices.first(where: { $0.id == id })?.uid {
             UserDefaults.standard.set(uid, forKey: monitorUIDKey)
         }
-        engine.setLiveMonitor(enabled: liveMonitorEnabled, monitorDeviceID: id)
+        if liveMonitorEnabled && selectedMonitorIsOpenSpeaker {
+            liveMonitorEnabled = false
+        } else {
+            engine.setLiveMonitor(enabled: liveMonitorEnabled, monitorDeviceID: id)
+        }
+        if isEngineRunning && echoCancellationEnabled {
+            engine.setEchoCancellation(enabled: true, referenceOutputDeviceID: id)
+            isEchoCancellationActive = engine.isEchoCancellationActive
+            updateRunningStatusMessage()
+        }
+    }
+
+    // MARK: - Speaker Self-Echo Protection for Live Monitor
+
+    public func requestToggleLiveMonitor() {
+        if liveMonitorEnabled {
+            liveMonitorEnabled = false
+            return
+        }
+        if selectedMonitorIsOpenSpeaker {
+            showSpeakerMonitorWarning = true
+        } else {
+            liveMonitorEnabled = true
+        }
+    }
+
+    public func previewLiveMonitorOnSpeakerFor5Seconds() {
+        showSpeakerMonitorWarning = false
+        cancelLiveMonitorAutoOff()
+        liveMonitorAutoOffRemaining = 5
+        liveMonitorEnabled = true
+        liveMonitorAutoOffTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.liveMonitorAutoOffRemaining > 1 {
+                    self.liveMonitorAutoOffRemaining -= 1
+                } else {
+                    self.liveMonitorEnabled = false
+                }
+            }
+        }
+    }
+
+    private func cancelLiveMonitorAutoOff() {
+        liveMonitorAutoOffTimer?.invalidate()
+        liveMonitorAutoOffTimer = nil
+        liveMonitorAutoOffRemaining = 0
     }
 
     // MARK: - Engine Control
@@ -264,13 +366,13 @@ public final class StudioViewModel: ObservableObject {
                 inputDeviceID: selectedInputID,
                 outputDeviceID: selectedOutputID,
                 monitorDeviceID: selectedMonitorID != 0 ? selectedMonitorID : nil,
-                enableLiveMonitor: liveMonitorEnabled
+                enableLiveMonitor: liveMonitorEnabled,
+                enableEchoCancellation: echoCancellationEnabled
             )
             isEngineRunning = true
+            isEchoCancellationActive = engine.isEchoCancellationActive
             errorBanner = nil
-            statusMessage = isBlackHoleSelected
-                ? "ON AIR • Routing to BlackHole 2ch (Discord • Zoom • Teams • OBS)"
-                : "ON AIR • Routing to \(selectedOutputName)"
+            updateRunningStatusMessage()
         } catch {
             isEngineRunning = false
             errorBanner = error.localizedDescription
@@ -278,10 +380,21 @@ public final class StudioViewModel: ObservableObject {
         }
     }
 
+    private func updateRunningStatusMessage() {
+        guard isEngineRunning else { return }
+        let aecBadge = isEchoCancellationActive ? " • Echo Guard ON" : ""
+        statusMessage = isBlackHoleSelected
+            ? "ON AIR • BlackHole 2ch\(aecBadge) (Teams • Discord • Zoom • OBS)"
+            : "ON AIR • Routing to \(selectedOutputName)\(aecBadge)"
+    }
+
     public func stopEngine() {
         if isPlayingCheckLoop {
             engine.setVoiceCheckLoopPlayback(playing: false, monitorDeviceID: nil)
             isPlayingCheckLoop = false
+        }
+        if liveMonitorEnabled {
+            liveMonitorEnabled = false
         }
         isRecordingCheck = false
         engine.stop()

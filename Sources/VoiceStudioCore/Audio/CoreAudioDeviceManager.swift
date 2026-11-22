@@ -5,7 +5,9 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     public static let shared = CoreAudioDeviceManager()
 
     private var listenerBlock: AudioObjectPropertyListenerBlock?
+    private var defaultOutputListenerBlock: AudioObjectPropertyListenerBlock?
     public var onDevicesChanged: (() -> Void)?
+    public var onDefaultOutputChanged: (() -> Void)?
 
     private init() {
         installHardwareListeners()
@@ -179,7 +181,8 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
             inputChannels: inChannels,
             outputChannels: outChannels,
             sampleRate: sampleRate,
-            isVirtual: isVirtual
+            isVirtual: isVirtual,
+            transportType: transport
         )
     }
 
@@ -236,6 +239,24 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
             &devicesAddr,
             DispatchQueue.main,
             block
+        )
+
+        var defOutAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let defOutBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            DispatchQueue.main.async {
+                self?.onDefaultOutputChanged?()
+            }
+        }
+        self.defaultOutputListenerBlock = defOutBlock
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &defOutAddr,
+            DispatchQueue.main,
+            defOutBlock
         )
     }
 }
