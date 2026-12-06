@@ -49,55 +49,31 @@ struct MenuBarPopoverView: View {
             .controlSize(.small)
 
             VStack(spacing: 6) {
-                fullWidthMenuRow(
+                fullWidthPopUpRow(
                     title: "Input",
-                    value: vm.inputDevices.first(where: { $0.id == vm.selectedInputID })?.name ?? "None"
-                ) {
-                    ForEach(vm.inputDevices) { d in
-                        Button {
-                            vm.userChangedInputDevice(d.id)
-                        } label: {
-                            if d.id == vm.selectedInputID {
-                                Label(d.name, systemImage: "checkmark")
-                            } else {
-                                Text(d.name)
-                            }
-                        }
-                    }
+                    items: vm.inputDevices.map(\.name),
+                    selectedIndex: vm.inputDevices.firstIndex(where: { $0.id == vm.selectedInputID }) ?? -1
+                ) { idx in
+                    guard vm.inputDevices.indices.contains(idx) else { return }
+                    vm.userChangedInputDevice(vm.inputDevices[idx].id)
                 }
 
-                fullWidthMenuRow(
+                fullWidthPopUpRow(
                     title: "Output",
-                    value: vm.outputDevices.first(where: { $0.id == vm.selectedOutputID })?.name ?? "None"
-                ) {
-                    ForEach(vm.outputDevices) { d in
-                        Button {
-                            vm.userChangedOutputDevice(d.id)
-                        } label: {
-                            if d.id == vm.selectedOutputID {
-                                Label(d.name, systemImage: "checkmark")
-                            } else {
-                                Text(d.name)
-                            }
-                        }
-                    }
+                    items: vm.outputDevices.map(\.name),
+                    selectedIndex: vm.outputDevices.firstIndex(where: { $0.id == vm.selectedOutputID }) ?? -1
+                ) { idx in
+                    guard vm.outputDevices.indices.contains(idx) else { return }
+                    vm.userChangedOutputDevice(vm.outputDevices[idx].id)
                 }
 
-                fullWidthMenuRow(
+                fullWidthPopUpRow(
                     title: "Preset",
-                    value: vm.profile.name
-                ) {
-                    ForEach(vm.allPresets) { p in
-                        Button {
-                            vm.selectPreset(p)
-                        } label: {
-                            if p.id == vm.profile.id {
-                                Label(p.name, systemImage: "checkmark")
-                            } else {
-                                Text(p.name)
-                            }
-                        }
-                    }
+                    items: vm.allPresets.map(\.name),
+                    selectedIndex: vm.allPresets.firstIndex(where: { $0.id == vm.profile.id }) ?? -1
+                ) { idx in
+                    guard vm.allPresets.indices.contains(idx) else { return }
+                    vm.selectPreset(vm.allPresets[idx])
                 }
             }
 
@@ -133,39 +109,20 @@ struct MenuBarPopoverView: View {
         .frame(width: 290)
     }
 
-    private func fullWidthMenuRow<Content: View>(
+    private func fullWidthPopUpRow(
         title: String,
-        value: String,
-        @ViewBuilder content: () -> Content
+        items: [String],
+        selectedIndex: Int,
+        onSelect: @escaping (Int) -> Void
     ) -> some View {
         HStack(spacing: 8) {
             Text(title)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 44, alignment: .leading)
-            Menu {
-                content()
-            } label: {
-                HStack(spacing: 4) {
-                    Text(value)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+            FullWidthPopUpButton(items: items, selectedIndex: selectedIndex, onSelect: onSelect)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-                .background(Color.white.opacity(0.10))
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .frame(maxWidth: .infinity)
         }
     }
 
@@ -181,6 +138,52 @@ struct MenuBarPopoverView: View {
             }
             Slider(value: value, in: range)
                 .controlSize(.mini)
+        }
+    }
+}
+
+private struct FullWidthPopUpButton: NSViewRepresentable {
+    let items: [String]
+    let selectedIndex: Int
+    let onSelect: (Int) -> Void
+
+    final class Coordinator: NSObject {
+        var onSelect: (Int) -> Void
+
+        init(onSelect: @escaping (Int) -> Void) {
+            self.onSelect = onSelect
+        }
+
+        @objc func selectionChanged(_ sender: NSPopUpButton) {
+            onSelect(sender.indexOfSelectedItem)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSelect: onSelect)
+    }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        popup.controlSize = .small
+        popup.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        popup.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        popup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        popup.target = context.coordinator
+        popup.action = #selector(Coordinator.selectionChanged(_:))
+        return popup
+    }
+
+    func updateNSView(_ popup: NSPopUpButton, context: Context) {
+        context.coordinator.onSelect = onSelect
+        if popup.itemTitles != items {
+            popup.removeAllItems()
+            for title in items {
+                popup.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+            }
+        }
+        if selectedIndex >= 0 && selectedIndex < items.count && popup.indexOfSelectedItem != selectedIndex {
+            popup.selectItem(at: selectedIndex)
         }
     }
 }
