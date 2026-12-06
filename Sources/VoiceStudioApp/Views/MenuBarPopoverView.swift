@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import SwiftUI
 import VoiceStudioCore
 
@@ -47,19 +48,65 @@ struct MenuBarPopoverView: View {
             }
             .controlSize(.small)
 
-            Picker("Preset", selection: Binding(
-                get: { vm.profile.id },
-                set: { id in
-                    if let p = vm.allPresets.first(where: { $0.id == id }) {
-                        vm.selectPreset(p)
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Text("Input")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .leading)
+                    Picker("", selection: Binding(
+                        get: { vm.selectedInputID },
+                        set: { vm.userChangedInputDevice($0) }
+                    )) {
+                        ForEach(vm.inputDevices) { d in
+                            Text(d.name).tag(d.id)
+                        }
                     }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
                 }
-            )) {
-                ForEach(vm.allPresets) { p in
-                    Text(p.name).tag(p.id)
+
+                HStack(spacing: 8) {
+                    Text("Output")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .leading)
+                    Picker("", selection: Binding(
+                        get: { vm.selectedOutputID },
+                        set: { vm.userChangedOutputDevice($0) }
+                    )) {
+                        ForEach(vm.outputDevices) { d in
+                            Text(d.name).tag(d.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                }
+
+                HStack(spacing: 8) {
+                    Text("Preset")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .leading)
+                    Picker("", selection: Binding(
+                        get: { vm.profile.id },
+                        set: { id in
+                            if let p = vm.allPresets.first(where: { $0.id == id }) {
+                                vm.selectPreset(p)
+                            }
+                        }
+                    )) {
+                        ForEach(vm.allPresets) { p in
+                            Text(p.name).tag(p.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .controlSize(.small)
 
             Divider()
 
