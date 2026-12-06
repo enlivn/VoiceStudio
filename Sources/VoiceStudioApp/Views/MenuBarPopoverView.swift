@@ -49,62 +49,55 @@ struct MenuBarPopoverView: View {
             .controlSize(.small)
 
             VStack(spacing: 6) {
-                HStack(spacing: 8) {
-                    Text("Input")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .leading)
-                    Picker("", selection: Binding(
-                        get: { vm.selectedInputID },
-                        set: { vm.userChangedInputDevice($0) }
-                    )) {
-                        ForEach(vm.inputDevices) { d in
-                            Text(d.name).tag(d.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                HStack(spacing: 8) {
-                    Text("Output")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .leading)
-                    Picker("", selection: Binding(
-                        get: { vm.selectedOutputID },
-                        set: { vm.userChangedOutputDevice($0) }
-                    )) {
-                        ForEach(vm.outputDevices) { d in
-                            Text(d.name).tag(d.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                HStack(spacing: 8) {
-                    Text("Preset")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .leading)
-                    Picker("", selection: Binding(
-                        get: { vm.profile.id },
-                        set: { id in
-                            if let p = vm.allPresets.first(where: { $0.id == id }) {
-                                vm.selectPreset(p)
+                fullWidthMenuRow(
+                    title: "Input",
+                    value: vm.inputDevices.first(where: { $0.id == vm.selectedInputID })?.name ?? "None"
+                ) {
+                    ForEach(vm.inputDevices) { d in
+                        Button {
+                            vm.userChangedInputDevice(d.id)
+                        } label: {
+                            if d.id == vm.selectedInputID {
+                                Label(d.name, systemImage: "checkmark")
+                            } else {
+                                Text(d.name)
                             }
                         }
-                    )) {
-                        ForEach(vm.allPresets) { p in
-                            Text(p.name).tag(p.id)
+                    }
+                }
+
+                fullWidthMenuRow(
+                    title: "Output",
+                    value: vm.outputDevices.first(where: { $0.id == vm.selectedOutputID })?.name ?? "None"
+                ) {
+                    ForEach(vm.outputDevices) { d in
+                        Button {
+                            vm.userChangedOutputDevice(d.id)
+                        } label: {
+                            if d.id == vm.selectedOutputID {
+                                Label(d.name, systemImage: "checkmark")
+                            } else {
+                                Text(d.name)
+                            }
                         }
                     }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                fullWidthMenuRow(
+                    title: "Preset",
+                    value: vm.profile.name
+                ) {
+                    ForEach(vm.allPresets) { p in
+                        Button {
+                            vm.selectPreset(p)
+                        } label: {
+                            if p.id == vm.profile.id {
+                                Label(p.name, systemImage: "checkmark")
+                            } else {
+                                Text(p.name)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -138,6 +131,42 @@ struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 290)
+    }
+
+    private func fullWidthMenuRow<Content: View>(
+        title: String,
+        value: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .leading)
+            Menu {
+                content()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(value)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity)
+                .background(Color.white.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(maxWidth: .infinity)
+        }
     }
 
     private func quickSlider(_ label: String, value: Binding<Float>, range: ClosedRange<Float>, text: String) -> some View {
