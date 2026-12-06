@@ -64,7 +64,7 @@ struct MenuBarPopoverView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 HStack(spacing: 8) {
@@ -82,7 +82,7 @@ struct MenuBarPopoverView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 HStack(spacing: 8) {
@@ -104,7 +104,7 @@ struct MenuBarPopoverView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
 
